@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>OpusMC</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #000; overflow: hidden; }
+  iframe { display: block; border: 0; width: 100%; height: 100vh; }
+</style>
+</head>
+<body>
+<iframe id="stage" src="game.html" allow="pointer-lock; fullscreen; autoplay; clipboard-write" allowfullscreen></iframe>
+<script>
+  // 外层壳：游戏本体 game.html 在顶层窗口会主动跳回线上地址，所以必须用 iframe 承载。
+  var f = document.getElementById('stage');
+  // 地址栏上的参数（比如 ?modtest=xxx、?nomods）要带进游戏本体，否则原件收不到
+  try {
+    if (location.search) f.src = 'game.html' + location.search;
+  } catch (e) { }
+  f.addEventListener('load', function () {
+    try {
+      var d = f.contentDocument;
+      if (d && d.body) { d.body.style.background = '#000'; }
+    } catch (e) { }
+  });
+</script>
+</body>
+</html>
