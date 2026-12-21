@@ -251,3 +251,10 @@ p2p.js 里房主/客人的整个世界同步（LocalHost / LocalGuest + WebRTC D
 - TURN 中继（可选）：暂停菜单「开房间」→「中继设置…」，填 TURN 地址 / 用户名 / 密码，存 `localStorage['omc_turn']`，只在本机；房主开房后随 `joined` 信令、手动邀请码里的 `ice` 字段下发给客人，客人无需配置。`sigIce()` 统一生成 ICE 配置（STUN 三项 + 可选 TURN）。`LocalHost` / `LocalGuest` 的 `RTCPeerConnection` 都用它。
 - 挂房保活（`AutoSigHostSocket`）：开房时申请 Screen Wake Lock 保持屏幕常亮（`visibilitychange` 后重新申请）；房间心跳 6 秒一次由专用 Worker 计时（避免后台标签页 `setInterval` 被降频到 1 分钟导致房间从列表消失）；MQTT 掉线时 `_reconnect()` 退避重连并重发房间公告，已连上的客人走 DataChannel 不受影响。关闭房间时清理定时器、Worker、Wake Lock。页面仍需保持前台（游戏循环用 rAF，最小化/切走标签页会停）。
 - 未做：Java 版服务器直连（浏览器无原始 TCP，需要 WebSocket↔TCP 中继 + 整套 MC Java 协议客户端）。
+
+## 第五轮改造：直连 Minecraft Java 版服务器（2026-12-21）
+
+- 入口：标题「多人游戏」→「Java 服务器直连…」（`JavaServerScreen`，js/sig.js）。填服务器地址、版本（留空自动识别，支持 1.8–1.21.5）、游戏名、代理，点「连接（新标签页）」后 `window.open` 打开 `https://mcraft.fun/?ip=…&version=…&proxy=…&username=…&name=OpusMC&lockConnect=true`，在那边点 Connect 即进入服务器。
+- 实现方式：不自己写协议，用开源网页客户端 zardoy/minecraft-web-client（mcraft.fun，MIT，Three.js 渲染 + mineflayer 协议，支持离线/正版服务器 1.8–1.21.5）。浏览器不能开原生 TCP，由代理（WebSocket→TCP 中继）转发；代理候选 `JAVA_PROXIES` 默认 `https://pwc.koyeb.app`（本机实测 HTTPS 200、WSS 握手 OPEN），`proxy.mcraft.fun` / `proxy2.mcraft.fun` 本机超时，`proxy3.mcraft.fun` 证书过期，故不作默认。
+- 另一开源参考：PrismarineJS/prismarine-web-client（mineflayer + prismarine-viewer，WebSocket 代理 net-browserify）。
+- 未实测：真实游戏服务器里的实际进入与对局（需用户提供服务器地址测试）；mcraft.fun 在部分网络可能加载慢或被拦。

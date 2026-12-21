@@ -479,7 +479,7 @@ class NetPlayScreen extends FormScreen {
     this.widgets.push(
       { x: cx + 4, y: 150, w: 148, h: 20, gold: true, label: '加入房间', tip: ['用邀请码加入房主的房间：借公共消息通道牵线，连上后游戏数据点对点直连'], onClick: () => this.submit() },
       { x: cx - 152, y: 178, w: 148, h: 20, label: '手动连接码加入…', tip: ['完全不用任何第三方服务：粘贴房主发给你的连接码'], onClick: () => { this.game.ui.hideInput(); this.game.ui.open(new ManualGuestScreen(this.game, this.parent)); } },
-      { x: cx + 4, y: 178, w: 148, h: 20, label: '怎么开房间？', onClick: () => this.say('进入一个单人世界 → 按 Esc → 点「开房间」，开好后房间会出现在这个列表里，也可以直接把邀请码发给朋友（不需要服务器）', false) },
+      { x: cx + 4, y: 178, w: 148, h: 20, label: 'Java 服务器直连…', tip: ['用开源网页客户端（mcraft.fun）直连真正的 Minecraft Java 版服务器', '输入服务器地址即可，在新标签页打开'], onClick: () => { this.game.ui.hideInput(); this.game.ui.open(new JavaServerScreen(this.game, this)); } },
       { x: cx - 100, y: u.h - 30, w: 200, h: 20, label: '返回', onClick: () => this.back() },
     );
     this.focus(this.field);
@@ -504,10 +504,62 @@ class NetPlayScreen extends FormScreen {
       Font.center(c, '暂时没有人在开房间', cx, 56, '#A0A0A0');
       Font.center(c, fitText('让房主进入单人世界 → 按 Esc → 点「开房间」，房间就会出现在这里', ui.w - 16), cx, 70, '#808080');
     }
-    Font.center(c, fitText('房间由房主的电脑运行，数据在你们之间点对点直连，不需要任何人自建服务器', ui.w - 8), cx, 204, '#808080');
+    Font.center(c, fitText('开自己的房：单人世界按 Esc →「开房间」；直连正版 Java 服务器点「Java 服务器直连…」', ui.w - 8), cx, 204, '#808080');
     if (this.note) Font.center(c, fitText(this.note, ui.w - 8), cx, ui.h - 52, this.noteColor);
   }
   say(t, bad) { this.note = t; this.noteColor = bad ? '#FF6060' : '#FFD24A'; }
+  onEsc() { this.back(); }
+}
+
+// 直连 Minecraft Java 版服务器：借开源网页客户端 zardoy/minecraft-web-client（mcraft.fun，MIT）在新标签页打开。
+// 浏览器不能开原生 TCP，客户端经「代理」把 WebSocket 转成 TCP 连到 Java 服务器；协议解析、渲染都在那个页面里跑。
+const JAVA_CLIENT = 'https://mcraft.fun/';
+const JAVA_PROXIES = ['https://pwc.koyeb.app', 'https://proxy.mcraft.fun', 'https://proxy2.mcraft.fun', ''];
+class JavaServerScreen extends FormScreen {
+  constructor(game, parent) {
+    super(game, '直连 Java 服务器', parent);
+    this.pauses = false; this.titleY = 8; this.field = 'addr';
+    this.addr = ''; this.ver = ''; this.proxy = JAVA_PROXIES[0];
+    const n = sigMyName(game).replace(/\W/g, '').slice(0, 16);
+    this.name = /^[A-Za-z0-9_]{3,16}$/.test(n) ? n : ('mcrafter' + Math.floor(Math.random() * 9000 + 100));
+  }
+  layout() {
+    const u = this.game.ui, cx = u.w / 2;
+    this.fields = {};
+    this.addField('addr', cx - 160, 66, 320, '服务器地址（如 mc.example.com 或 mc.example.com:25565）', 100);
+    this.addField('ver', cx - 160, 106, 320, '版本（留空自动识别；支持 1.8–1.21.5，如 1.21.4）', 10);
+    this.addField('name', cx - 160, 146, 152, '游戏名（3–16 位字母数字下划线）', 16);
+    this.addField('proxy', cx + 8, 146, 152, '代理（可留空让客户端自动选）', 100);
+    this.widgets = [
+      { x: cx - 160, y: 176, w: 152, h: 20, gold: true, label: '连接（新标签页）', tip: ['在新标签页打开 mcraft.fun 并预填地址，点其中的 Connect 进入服务器'], onClick: () => this.connect() },
+      { x: cx + 8, y: 176, w: 152, h: 20, label: '换线路', tip: ['切换 WebSocket→TCP 中继线路：' + JAVA_PROXIES.map((p) => p || '自动').join(' / ')], onClick: () => this.nextProxy() },
+      { x: cx - 100, y: u.h - 30, w: 200, h: 20, label: '返回', onClick: () => this.back() },
+    ];
+    this.focus(this.field);
+  }
+  nextProxy() { const i = JAVA_PROXIES.indexOf(this.proxy); this.proxy = JAVA_PROXIES[(i + 1) % JAVA_PROXIES.length]; this.say('线路：' + (this.proxy || '自动选择'), false); this.layout(); }
+  submit() { this.connect(); }
+  connect() {
+    const addr = String(this.addr || '').trim().replace(/^https?:\/\//i, '').replace(/\s+/g, '');
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*(:\d{1,5})?$/.test(addr)) { this.say('填服务器地址，例如 mc.example.com 或 mc.example.com:25565', true); this.focus('addr'); return; }
+    const name = String(this.name || '').trim();
+    if (!/^\w{3,16}$/.test(name)) { this.say('游戏名要 3–16 位字母、数字或下划线（离线服务器用）', true); this.focus('name'); return; }
+    const ver = String(this.ver || '').trim();
+    if (ver && !/^\d+\.\d+(\.\d+)?$/.test(ver)) { this.say('版本格式如 1.21.4；不确定就留空自动识别', true); this.focus('ver'); return; }
+    const proxy = String(this.proxy || '').trim();
+    const url = new URL(JAVA_CLIENT);
+    url.searchParams.set('ip', addr); if (ver) url.searchParams.set('version', ver); if (proxy) url.searchParams.set('proxy', proxy);
+    url.searchParams.set('username', name); url.searchParams.set('name', 'OpusMC'); url.searchParams.set('lockConnect', 'true');
+    let w = null; try { w = window.open(url.toString(), '_blank'); } catch (e) { }
+    if (!w) { this.say('浏览器拦了新标签页：允许弹窗后再点「连接」', true); return; }
+    this.say(`已在新标签页打开 ${addr}：点页面里的「Connect」进入（旧版本/离线服务器记得确认版本和代理）`, false); this.layout();
+  }
+  drawExtra(ui) {
+    const c = ui.ctx, cx = ui.w / 2, nt = this.note; this.note = ''; this.drawFields(ui); this.note = nt;
+    const L = ['用开源网页客户端 mcraft.fun（github: zardoy/minecraft-web-client，MIT）直连真正的 Java 版服务器，支持 1.8–1.21.5',
+      '浏览器不能直接开 TCP：由「代理」把 WebSocket 转成 TCP 连到服务器。默认线路实测能通，连不上就点「换线路」或留空自动选'];
+    L.forEach((t, i) => Font.center(c, fitText(t, ui.w - 8), cx, 22 + i * 11, i ? '#A0A0A0' : '#C0C0C0'));
+  }
   onEsc() { this.back(); }
 }
 
