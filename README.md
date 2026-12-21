@@ -244,3 +244,10 @@ p2p.js 里房主/客人的整个世界同步（LocalHost / LocalGuest + WebRTC D
 - 公开房间列表 / 服务器中转房间：仍依赖作者后端，已无入口；
 - 对称 NAT 或 UDP 全封的网络：无免费 TURN 中转，自动与手动连接码都只能直连，需要其中一个网络放宽限制。
 
+
+## 第四轮改造：公网入口、TURN 中继、挂房保活（2026-12-21）
+
+- 公网地址：https://helloppe.github.io/opusmc/ （GitHub Pages，仓库 helloppe/opusmc，`main` 分支根目录，`.nojekyll`）。朋友直接打开链接即可进游戏，标题「多人游戏」里能看到所有正在开的房间。
+- TURN 中继（可选）：暂停菜单「开房间」→「中继设置…」，填 TURN 地址 / 用户名 / 密码，存 `localStorage['omc_turn']`，只在本机；房主开房后随 `joined` 信令、手动邀请码里的 `ice` 字段下发给客人，客人无需配置。`sigIce()` 统一生成 ICE 配置（STUN 三项 + 可选 TURN）。`LocalHost` / `LocalGuest` 的 `RTCPeerConnection` 都用它。
+- 挂房保活（`AutoSigHostSocket`）：开房时申请 Screen Wake Lock 保持屏幕常亮（`visibilitychange` 后重新申请）；房间心跳 6 秒一次由专用 Worker 计时（避免后台标签页 `setInterval` 被降频到 1 分钟导致房间从列表消失）；MQTT 掉线时 `_reconnect()` 退避重连并重发房间公告，已连上的客人走 DataChannel 不受影响。关闭房间时清理定时器、Worker、Wake Lock。页面仍需保持前台（游戏循环用 rAF，最小化/切走标签页会停）。
+- 未做：Java 版服务器直连（浏览器无原始 TCP，需要 WebSocket↔TCP 中继 + 整套 MC Java 协议客户端）。
